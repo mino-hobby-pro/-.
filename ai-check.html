@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI生成画像・動画判定 — Ultra+FFT</title>
+  <style>
+    :root{
+      --bg:#07090f;
+      --surface:#0c1220;
+      --surface-2:#0f1628;
+      --surface-3:#111a30;
+      --text:#e8ecf8;
+      --muted:#9fb1d4;
+      --line:#1a2440;
+      --accent:#6ea8ff;
+      --accent2:#7cffd3;
+      --accent3:#b17cff;
+      --ok:#6be28a;
+      --warn:#ffd36e;
+      --bad:#ff6e86;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; color:var(--text);
+      font-family:ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans JP", "Helvetica Neue", Arial;
+      letter-spacing:.2px;
+      background:
+        radial-gradient(1200px 700px at 80% -300px, #1b2450 0%, #0b1022 40%, var(--bg) 100%),
+        linear-gradient(180deg, #090c14, #07090f);
+      overflow-x:hidden;
+    }
+    .mesh{
+      position:fixed; inset:-10% -10% auto -10%; height:60vh; z-index:-1;
+      filter:blur(60px) saturate(130%);
+      background:
+        radial-gradient(800px 400px at 20% 20%, #6ea8ff22, transparent 70%),
+        radial-gradient(600px 300px at 70% 30%, #7cffd322, transparent 72%),
+        radial-gradient(500px 300px at 40% 80%, #b17cff22, transparent 70%);
+      animation: floatMesh 16s ease-in-out infinite alternate;
+    }
+    @keyframes floatMesh{
+      0%{transform:translateY(-4%) translateX(2%) scale(1)}
+      50%{transform:translateY(2%) translateX(-1%) scale(1.02)}
+      100%{transform:translateY(-2%) translateX(1%) scale(1)}
+    }
+    header{
+      position:sticky; top:0; z-index:20;
+      backdrop-filter:saturate(140%) blur(10px);
+      background:linear-gradient(180deg, #0b1022cc, #0b102200);
+      border-bottom:1px solid #101733;
+    }
+    .nav{
+      max-width:1200px; margin:0 auto; padding:16px 20px;
+      display:flex; align-items:center; justify-content:space-between; gap:16px;
+    }
+    .brand{display:flex; align-items:center; gap:12px}
+    .mark{
+      width:38px; height:38px; border-radius:12px; position:relative; overflow:hidden;
+      background:conic-gradient(from 200deg, var(--accent), var(--accent2), var(--accent3), var(--accent));
+      box-shadow:0 0 0 2px #ffffff10 inset, 0 18px 40px #6ea8ff30 inset, 0 0 40px #6ea8ff22;
+      animation: spin 6s linear infinite;
+    }
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .name{
+      font-weight:800; font-size:16px; letter-spacing:.4px;
+      background:linear-gradient(90deg, #cfe3ff, #b7ffea); -webkit-background-clip:text; color:transparent;
+    }
+    .actions{display:flex; align-items:center; gap:10px}
+    .btn{
+      display:inline-flex; align-items:center; gap:10px; cursor:pointer;
+      padding:10px 14px; border-radius:12px; border:1px solid #233057;
+      color:#cfe3ff; background:linear-gradient(180deg, #101938, #0d142f);
+      transition:.18s ease; box-shadow:0 0 0 0 #6ea8ff00;
+    }
+    .btn:hover{transform:translateY(-1px); border-color:#395089; box-shadow:0 6px 22px #6ea8ff22}
+    .btn.primary{
+      border-color:#4a79d8; background:linear-gradient(180deg, #12224b, #0e1b3b);
+    }
+
+    main{max-width:1200px; margin:0 auto; padding:28px 20px}
+    .grid{display:grid; grid-template-columns:1.1fr .9fr; gap:24px}
+    @media (max-width:1020px){.grid{grid-template-columns:1fr}}
+
+    .card{
+      border:1px solid var(--line); border-radius:16px; overflow:hidden;
+      background:linear-gradient(180deg, var(--surface), var(--surface-2));
+      box-shadow:0 20px 60px #00000060, inset 0 1px 0 #ffffff08;
+    }
+    .cardHead{
+      display:flex; align-items:center; justify-content:space-between; gap:12px;
+      padding:18px 16px; background:linear-gradient(180deg, var(--surface-2), var(--surface-3));
+    }
+    .cardHead .label{
+      font-size:14px; color:#cfe3ff; font-weight:700;
+      display:flex; align-items:center; gap:10px;
+    }
+    .pulse{
+      width:10px; height:10px; border-radius:50%;
+      background:radial-gradient(circle at 50% 50%, #7cffd3, #3bc7a8 60%, #1e6a55 100%);
+      box-shadow:0 0 0 0 #7cffd344;
+      animation:pulse 1.8s ease-in-out infinite;
+    }
+    @keyframes pulse{
+      0%{box-shadow:0 0 0 0 #7cffd355}
+      70%{box-shadow:0 0 0 12px #7cffd300}
+      100%{box-shadow:0 0 0 0 #7cffd300}
+    }
+    .body{padding:18px 16px}
+
+    .uploader{
+      position:relative; border:1px dashed #2a3563; border-radius:16px; overflow:hidden;
+      background:
+        linear-gradient(180deg, #0e1531, #0b1227),
+        radial-gradient(100% 140% at 10% 10%, #6ea8ff14, transparent 40%),
+        radial-gradient(100% 140% at 90% 30%, #7cffd314, transparent 40%);
+      min-height:260px; display:flex; align-items:center; justify-content:center;
+    }
+    .uploader::after{
+      content:""; position:absolute; inset:-2px; border-radius:18px;
+      background:conic-gradient(from 0deg, #6ea8ff55, #7cffd355, #b17cff55, #6ea8ff55);
+      filter:blur(18px); opacity:.12; z-index:0; animation: borderGlow 8s linear infinite;
+    }
+    @keyframes borderGlow{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
+    .uploaderInner{position:relative; z-index:1; text-align:center; display:flex; flex-direction:column; gap:14px; align-items:center}
+    .dropzone{
+      display:flex; align-items:center; gap:12px; padding:12px 16px; border-radius:12px;
+      border:1px solid #2a3563; background:linear-gradient(180deg, #121a3a, #0d142f);
+      transition:.18s ease;
+    }
+    .dropzone:hover{transform:translateY(-1px); border-color:#3a4f86; box-shadow:0 8px 26px #6ea8ff22}
+    .dropzone.drag{border-color:#6ea8ff; box-shadow:0 0 0 8px #6ea8ff18}
+    .dropTitle{font-weight:800; font-size:14px; color:#cfe3ff; letter-spacing:.4px}
+    .dropHint{font-size:12px; color:var(--muted)}
+    .actionsRow{display:flex; align-items:center; gap:10px}
+    .hidden{display:none}
+
+    .previewWrap{display:grid; grid-template-columns:1fr; gap:14px}
+    .preview{
+      width:100%; aspect-ratio:1/1; border-radius:12px; overflow:hidden;
+      border:1px solid var(--line); background:#0c1022; position:relative;
+    }
+    #canvas, #elaCanvas, #fftCanvas, #edgeCanvas{width:100%; height:100%; object-fit:contain; background:#080b18}
+    video#video{width:100%; border-radius:12px; border:1px solid var(--line); background:#0c1022; display:none}
+
+    .panels{
+      display:grid; grid-template-columns:repeat(3, 1fr); gap:10px;
+    }
+    @media (max-width:640px){.panels{grid-template-columns:1fr 1fr}}
+    .panel{
+      position:relative; border:1px solid var(--line); border-radius:12px; overflow:hidden;
+      background:linear-gradient(180deg, #0d1329, #0c1122);
+    }
+    .panelHead{
+      position:absolute; top:8px; left:8px; z-index:2; display:flex; align-items:center; gap:8px;
+      padding:6px 10px; border-radius:999px; border:1px solid #273457;
+      background:linear-gradient(180deg, #121a3a, #0d142f); color:#cfe3ff; font-size:11px; font-weight:700;
+      box-shadow:0 10px 30px #00000050;
+    }
+
+    .scoreWrap{display:flex; flex-direction:column; gap:14px}
+    .scoreMeter{
+      display:flex; align-items:center; gap:14px; border:1px solid var(--line);
+      border-radius:16px; padding:16px; background:linear-gradient(180deg, var(--surface-2), var(--surface));
+    }
+    .badge{
+      width:74px; height:74px; border-radius:16px; display:flex; align-items:center; justify-content:center;
+      font-size:18px; font-weight:900; color:#cfe3ff;
+      background:radial-gradient(160px 100px at 70% 40%, #274080, #0f1631);
+      border:1px solid #263058; box-shadow:0 22px 50px #00000060;
+      animation: badgePop .5s ease;
+    }
+    @keyframes badgePop{0%{transform:scale(.92); opacity:0}100%{transform:scale(1); opacity:1}}
+    .meter{flex:1; height:12px; border-radius:999px; overflow:hidden; background:#0e1220; border:1px solid #1c2342}
+    .meter>span{display:block; height:100%; width:0%; background:linear-gradient(90deg, #7cffd3, #ffd36e, #ff6e86); box-shadow:0 0 24px #7cffd370, inset 0 0 10px #ffffff10; transition:width .5s cubic-bezier(.2,.7,.2,1)}
+
+    .progress{display:grid; grid-template-columns:repeat(7, auto); gap:8px}
+    .step{display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:10px; border:1px solid #273457; background:linear-gradient(180deg, #121a3a, #0d142f); color:#cfe3ff; font-size:12px; font-weight:700; opacity:.6; transition:.2s ease}
+    .step.active{opacity:1; box-shadow:0 10px 26px #6ea8ff22; border-color:#3a4f86}
+    .step.done{opacity:.9; border-color:#4a79d8}
+
+    .batchBar{height:10px; border-radius:999px; background:#0e1220; border:1px solid #1c2342; overflow:hidden}
+    .batchBar>span{display:block; height:100%; width:0%; background:linear-gradient(90deg, #6ea8ff, #b17cff); transition:width .25s ease}
+
+    .insights{border:1px solid var(--line); border-radius:14px; padding:12px; background:linear-gradient(180deg, #0e1531, #0b1227); font-size:13px; color:#cbd4f5; display:grid; gap:8px}
+    .insight{opacity:0; transform:translateY(6px); transition:.25s ease}
+    .insight.show{opacity:1; transform:translateY(0)}
+
+    .table{width:100%; border-collapse:separate; border-spacing:0; font-size:13px; color:#cbd4f5; overflow:hidden; border-radius:12px; border:1px solid var(--line)}
+    .table thead th{font-weight:800; font-size:12px; color:#9fb2e9; background:linear-gradient(180deg, #121a3a, #0d142f); padding:12px; text-align:left; border-bottom:1px solid var(--line)}
+    .table td{padding:12px; border-bottom:1px solid #1d2440; vertical-align:middle}
+    .pill{display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:999px; font-size:12px; font-weight:700; border:1px solid #263058}
+    .pill.ok{color:#6be28a; border-color:#295a3a; background:#12231a}
+    .pill.warn{color:#ffd36e; border-color:#5a4a2b; background:#231a12}
+    .pill.bad{color:#ff8fa1; border-color:#5a2b3a; background:#2b1219}
+  </style>
+</head>
+<body>
+  <div class="mesh" aria-hidden="true"></div>
+  <header>
+    <div class="nav">
+      <div class="brand">
+        <div class="mark" aria-hidden="true"></div>
+        <div class="name">AI生成画像・動画判定</div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="resetBtn">リセット</button>
+        <button class="btn primary" id="selectBtn">メディアを選択</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="grid">
+      <section class="card">
+        <div class="cardHead"><div class="label"><span class="pulse"></span> アップロード</div></div>
+        <div class="body">
+          <div class="uploader" id="drop">
+            <div class="uploaderInner">
+              <div class="dropzone" id="dropzone">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                  <path d="M12 3v12m0-12l-4 4m4-4l4 4" stroke="#cfe3ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" stroke="#7cffd3" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>
+                </svg>
+                <div>
+                  <div class="dropTitle">ここにドラッグ</div>
+                  <div class="dropHint">画像/動画を選択</div>
+                </div>
+              </div>
+              <div class="actionsRow">
+                <input id="file" class="hidden" type="file" accept="image/*,video/*" />
+                <button class="btn" id="sampleBtn">サンプル画像</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="previewWrap" style="margin-top:16px;">
+            <div class="preview">
+              <div class="panelHead">プレビュー</div>
+              <canvas id="canvas" width="1024" height="1024"></canvas>
+              <video id="video" controls></video>
+            </div>
+            <div class="panels">
+              <div class="panel"><div class="panelHead">ELA</div><canvas id="elaCanvas" width="512" height="512"></canvas></div>
+              <div class="panel"><div class="panelHead">FFT</div><canvas id="fftCanvas" width="512" height="512"></canvas></div>
+              <div class="panel"><div class="panelHead">EDGE</div><canvas id="edgeCanvas" width="512" height="512"></canvas></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="cardHead"><div class="label"><span class="pulse"></span> 判定</div></div>
+        <div class="body">
+          <div class="scoreWrap">
+            <div class="scoreMeter">
+              <div class="badge" id="scoreBadge">0%</div>
+              <div class="meter"><span id="meterBar"></span></div>
+            </div>
+
+            <div class="progress" id="progress">
+              <div class="step" data-step="load">ロード</div>
+              <div class="step" data-step="exif">EXIF</div>
+              <div class="step" data-step="ela">ELA</div>
+              <div class="step" data-step="edge">EDGE</div>
+              <div class="step" data-step="fft">FFT</div>
+              <div class="step" data-step="fusion">統合</div>
+              <div class="step" data-step="insight">考察</div>
+            </div>
+
+            <div style="display:grid; gap:8px; margin-top:8px">
+              <div style="display:flex; align-items:center; gap:10px">
+                <div style="font-size:12px; color:#9fb1d4">動画フレーム進捗</div>
+                <div class="batchBar" style="flex:1"><span id="batchProgress"></span></div>
+                <div id="batchCount" style="font-size:12px; color:#9fb1d4">0/0</div>
+              </div>
+            </div>
+
+            <table class="table" id="detailTable">
+              <thead><tr><th>指標</th><th>観察</th><th>影響</th></tr></thead>
+              <tbody></tbody>
+            </table>
+
+            <div class="insights" id="insights"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer style="text-align:center; padding:28px 20px; color:#9fb1d4">
+    © 2025 AI Image/Video Detector Ultra+FFT — Browser-only.
+  </footer>
+
+  <script>
+    // ====== グローバル参照（重複宣言なし） ======
+    const drop = document.getElementById('drop');
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('file');
+    const selectBtn = document.getElementById('selectBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const sampleBtn = document.getElementById('sampleBtn');
+
+    const previewCanvas = document.getElementById('canvas');
+    const elaCanvas = document.getElementById('elaCanvas');
+    const fftCanvas = document.getElementById('fftCanvas');
+    const edgeCanvas = document.getElementById('edgeCanvas');
+    const videoEl = document.getElementById('video');
+
+    const scoreBadge = document.getElementById('scoreBadge');
+    const meterBar = document.getElementById('meterBar');
+    const progressBar = document.getElementById('progress');
+    const batchBar = document.getElementById('batchProgress');
+    const batchCount = document.getElementById('batchCount');
+
+    const detailBody = document.querySelector('#detailTable tbody');
+    const insightsBox = document.getElementById('insights');
+
+    // ====== 進捗UI ======
+    function setStep(state, type){
+      const el = document.querySelector(`.step[data-step="${state}"]`);
+      if(!el) return;
+      if(type==='active'){ el.classList.add('active'); }
+      if(type==='done'){ el.classList.remove('active'); el.classList.add('done'); }
+    }
+    function resetSteps(){ document.querySelectorAll('.step').forEach(s=> s.classList.remove('active','done')); }
+
+    // ====== テーブル行ユーティリティ ======
+    function addRow(label, obs, impactClass, impactText){
+      const tr = document.createElement('tr');
+      const td1 = document.createElement('td');
+      const td2 = document.createElement('td');
+      const td3 = document.createElement('td');
+      td1.textContent = label;
+      td2.textContent = obs;
+      const pill = document.createElement('span');
+      pill.className = 'pill ' + impactClass;
+      pill.textContent = impactText;
+      td3.appendChild(pill);
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+      detailBody.appendChild(tr);
+    }
+
+    // ====== プレビュー描画 ======
+    function drawImageToCanvas(img, canvas){
+      const ctx = canvas.getContext('2d');
+      const {width:cw, height:ch} = canvas;
+      const arImg = img.naturalWidth / img.naturalHeight;
+      const arCanvas = cw / ch;
+      ctx.clearRect(0,0,cw,ch);
+      const gradient = ctx.createLinearGradient(0,0,cw,ch);
+      gradient.addColorStop(0,'#0c1022'); gradient.addColorStop(1,'#0a0f20');
+      ctx.fillStyle = gradient; ctx.fillRect(0,0,cw,ch);
+      let w, h, x, y;
+      if (arImg > arCanvas){ w = cw; h = cw / arImg; x = 0; y = (ch - h)/2; }
+      else{ h = ch; w = ch * arImg; x = (cw - w)/2; y = 0; }
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.save(); ctx.globalAlpha = 0; ctx.drawImage(img, x, y, w, h);
+      const start = performance.now();
+      function fade(ts){
+        const t = Math.min(1, (ts - start)/300);
+        ctx.clearRect(0,0,cw,ch);
+        ctx.fillStyle = gradient; ctx.fillRect(0,0,cw,ch);
+        ctx.globalAlpha = t; ctx.drawImage(img, x, y, w, h);
+        if(t<1) requestAnimationFrame(fade);
+        else ctx.restore();
+      }
+      requestAnimationFrame(fade);
+    }
+
+    // ====== EXIF簡易解析（文字列スキャン） ======
+    async function parseEXIF(arrayBuffer){
+      const bytes = new Uint8Array(arrayBuffer);
+      const text = new TextDecoder('ascii').decode(bytes);
+      const hits = [];
+      const labels = [
+        'Software','Creator','Model','Artist','XMP','Stable Diffusion','Automatic1111','ComfyUI',
+        'Midjourney','MJ Version','DALL-E','DALLE','FLUX','SDXL','DreamBooth','ControlNet',
+        'Photoshop','GIMP','Procreate','is AI generated','ai_generated'
+      ];
+      for(const label of labels){
+        const idx = text.toLowerCase().indexOf(label.toLowerCase());
+        if(idx>=0){
+          const slice = text.slice(Math.max(0, idx-40), Math.min(text.length, idx+120));
+          hits.push({label, value:slice});
+        }
+      }
+      return hits;
+    }
+
+    // ====== ELA ======
+    function computeELA(srcCanvas, outCanvas, quality=0.92){
+      const w = srcCanvas.width, h = srcCanvas.height;
+      const ctxOut = outCanvas.getContext('2d');
+      const scale = Math.min(512/w, 512/h) || 1;
+      const tmp = document.createElement('canvas'); tmp.width = Math.floor(w*scale); tmp.height = Math.floor(h*scale);
+      const tctx = tmp.getContext('2d');
+      tctx.drawImage(srcCanvas, 0,0,tmp.width,tmp.height);
+      const dataUrl = tmp.toDataURL('image/jpeg', quality);
+      const img = new Image();
+      return new Promise((resolve)=>{
+        img.onload = ()=>{
+          const re = document.createElement('canvas'); re.width = tmp.width; re.height = tmp.height;
+          const rectx = re.getContext('2d'); rectx.drawImage(img,0,0,re.width,re.height);
+          const a = tctx.getImageData(0,0,tmp.width,tmp.height);
+          const b = rectx.getImageData(0,0,re.width,re.height);
+          const out = ctxOut.createImageData(tmp.width, tmp.height);
+          let sum=0, max=0;
+          for (let i=0; i<a.data.length; i+=4){
+            const dr = Math.abs(a.data[i]-b.data[i]);
+            const dg = Math.abs(a.data[i+1]-b.data[i+1]);
+            const db = Math.abs(a.data[i+2]-b.data[i+2]);
+            const d = (dr+dg+db)/3;
+            max = Math.max(max, d); sum += d;
+            const amp = Math.min(255, d*8);
+            out.data[i] = amp; out.data[i+1] = amp; out.data[i+2] = amp; out.data[i+3] = 255;
+          }
+          ctxOut.putImageData(out, 0, 0);
+          const mean = sum / (a.data.length/4);
+          const block = 16, bw = Math.floor(tmp.width/block), bh = Math.floor(tmp.height/block);
+          let blockVar=0, count=0;
+          const id = ctxOut.getImageData(0,0,tmp.width,tmp.height);
+          for (let by=0; by<bh; by++){
+            for (let bx=0; bx<bw; bx++){
+              let acc=0, n=0;
+              for (let y=by*block; y<(by+1)*block && y<tmp.height; y++){
+                for (let x=bx*block; x<(bx+1)*block && x<tmp.width; x++){
+                  const q = (y*tmp.width + x)*4;
+                  acc += id.data[q]; n++;
+                }
+              }
+              const m = acc/n; blockVar += Math.abs(m-mean); count++;
+            }
+          }
+          blockVar = blockVar / count;
+          resolve({mean, max, blockVar, w:tmp.width, h:tmp.height});
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    // ====== エッジ（Sobel） ======
+    function computeEdges(srcCanvas, outCanvas){
+      const w = 256, h = 256;
+      const ectx = outCanvas.getContext('2d');
+      const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+      const tctx = tmp.getContext('2d'); tctx.drawImage(srcCanvas, 0,0,w,h);
+      const src = tctx.getImageData(0,0,w,h);
+      const out = ectx.createImageData(w,h);
+      const gray = new Float32Array(w*h);
+      for (let i=0, p=0; i<src.data.length; i+=4, p++){
+        gray[p] = (src.data[i]*0.299 + src.data[i+1]*0.587 + src.data[i+2]*0.114);
+      }
+      const sobelX = [-1,0,1,-2,0,2,-1,0,1];
+      const sobelY = [-1,-2,-1,0,0,0,1,2,1];
+      let sum=0, max=0;
+      for (let y=1; y<h-1; y++){
+        for (let x=1; x<w-1; x++){
+          let gx=0, gy=0, k=0;
+          for (let j=-1; j<=1; j++){
+            for (let i=-1; i<=1; i++){
+              const q = (y+j)*w + (x+i);
+              gx += gray[q]*sobelX[k];
+              gy += gray[q]*sobelY[k];
+              k++;
+            }
+          }
+          const g = Math.sqrt(gx*gx + gy*gy);
+          sum += g; max = Math.max(max, g);
+          const idx = (y*w + x)*4;
+          const v = Math.min(255, g/2);
+          out.data[idx] = v; out.data[idx+1] = v; out.data[idx+2] = v; out.data[idx+3] = 255;
+        }
+      }
+      ectx.putImageData(out,0,0);
+      const mean = sum / (w*h);
+      const grid = 8, gw = Math.floor(w/grid), gh = Math.floor(h/grid);
+      let acc=0, n=0;
+      const id = ectx.getImageData(0,0,w,h);
+      for (let gy=0; gy<grid; gy++){
+        for (let gx=0; gx<grid; gx++){
+          let block=0, bn=0;
+          for (let y=gy*gh; y<(gy+1)*gh && y<h; y++){
+            for (let x=gx*gw; x<(gx+1)*gw && x<w; x++){
+              const q = (y*w + x)*4;
+              block += id.data[q]; bn++;
+            }
+          }
+          acc += Math.abs((block/bn) - mean); n++;
+        }
+      }
+      const dispersion = acc/n;
+      return {mean, max, dispersion};
+    }
+
+    // ====== FFTワーカー（一度だけ生成） ======
+    const workerCode = `
+      self.onmessage = (e)=>{
+        const {size, gray} = e.data;
+        function fft1d(re, im){
+          const n = re.length;
+          let j = 0;
+          for(let i=1; i<n-1; i++){
+            let m = n >> 1;
+            for(; j>=m; m >>= 1){ j -= m; }
+            j += m;
+            if(i<j){ [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+          }
+          for(let len=2; len<=n; len<<=1){
+            const ang = -2*Math.PI/len;
+            const wlenRe = Math.cos(ang), wlenIm = Math.sin(ang);
+            for(let i=0; i<n; i+=len){
+              let wRe=1, wIm=0;
+              for(let j=0; j<len/2; j++){
+                const uRe = re[i+j], uIm = im[i+j];
+                const vRe = re[i+j+len/2]*wRe - im[i+j+len/2]*wIm;
+                const vIm = re[i+j+len/2]*wIm + im[i+j+len/2]*wRe;
+                re[i+j] = uRe + vRe; im[i+j] = uIm + vIm;
+                re[i+j+len/2] = uRe - vRe; im[i+j+len/2] = uIm - vIm;
+                const tmpRe = wRe*wlenRe - wIm*wlenIm;
+                wIm = wRe*wlenIm + wIm*wlenRe;
+                wRe = tmpRe;
+              }
+            }
+          }
+        }
+        const N = size;
+        const re = new Float32Array(N*N);
+        const im = new Float32Array(N*N);
+        for(let i=0;i<gray.length;i++){ re[i]=gray[i]; im[i]=0; }
+        for(let y=0; y<N; y++){
+          const rowRe = new Float32Array(N), rowIm = new Float32Array(N);
+          for(let x=0; x<N; x++){ rowRe[x]=re[y*N+x]; rowIm[x]=im[y*N+x]; }
+          fft1d(rowRe, rowIm);
+          for(let x=0; x<N; x++){ re[y*N+x]=rowRe[x]; im[y*N+x]=rowIm[x]; }
+        }
+        for(let x=0; x<N; x++){
+          const colRe = new Float32Array(N), colIm = new Float32Array(N);
+          for(let y=0; y<N; y++){ colRe[y]=re[y*N+x]; colIm[y]=im[y*N+x]; }
+          fft1d(colRe, colIm);
+          for(let y=0; y<N; y++){ re[y*N+x]=colRe[y]; im[y*N+x]=colIm[y]; }
+        }
+        const mag = new Float32Array(N*N);
+        let sum=0, max=0;
+        for(let i=0;i<mag.length;i++){
+          const m = Math.hypot(re[i], im[i]);
+          mag[i]=m; sum+=m; if(m>max) max=m;
+        }
+        const mean = sum/mag.length;
+        function lineEnergy(cx, cy, dx, dy){
+          let e=0, n=0;
+          for(let t=-N/2; t<=N/2; t++){
+            const x = Math.max(0, Math.min(N-1, Math.floor(cx + dx*t)));
+            const y = Math.max(0, Math.min(N-1, Math.floor(cy + dy*t)));
+            e += mag[y*N + x]; n++;
+          }
+          return e/n;
+        }
+        const c = Math.floor(N/2);
+        const axial = (lineEnergy(c,c,1,0) + lineEnergy(c,c,0,1)) / 2;
+        const diag = (lineEnergy(c,c,1,1) + lineEnergy(c,c,1,-1)) / 2;
+        const periodicity = (axial + diag) / mean;
+        self.postMessage({mag, mean, max, periodicity});
+      };
+    `;
+    const workerBlob = new Blob([workerCode], {type:'application/javascript'});
+    const fftWorker = new Worker(URL.createObjectURL(workerBlob));
+
+    async function computeFFT(srcCanvas, outCanvas){
+      const size = 128; // 2のべき乗
+      const fctx = outCanvas.getContext('2d');
+      const tmp = document.createElement('canvas'); tmp.width = size; tmp.height = size;
+      const tctx = tmp.getContext('2d'); tctx.drawImage(srcCanvas, 0,0,size,size);
+      const img = tctx.getImageData(0,0,size,size);
+      const gray = new Float32Array(size*size);
+      for (let i=0, p=0; i<img.data.length; i+=4, p++){
+        gray[p] = (img.data[i]*0.299 + img.data[i+1]*0.587 + img.data[i+2]*0.114)/255;
+      }
+      const res = await new Promise((resolve)=>{ fftWorker.onmessage = (e)=> resolve(e.data); fftWorker.postMessage({size, gray}); });
+      const {mag, mean, max, periodicity} = res;
+      const out = fctx.createImageData(size,size);
+      const denom = Math.log(1+max);
+      for (let y=0; y<size; y++){
+        for (let x=0; x<size; x++){
+          const m = mag[y*size + x];
+          const val = Math.floor(255*Math.log(1+m)/denom);
+          const idx = (y*size + x)*4;
+          out.data[idx]=val; out.data[idx+1]=val; out.data[idx+2]=val; out.data[idx+3]=255;
+        }
+      }
+      fctx.putImageData(out,0,0);
+      return {mean, max, periodicity};
+    }
+
+    // ====== ヒューリスティック ======
+    function estimateTextWeirdness(edgeStats){
+      const weird = Math.max(0, (edgeStats.dispersion / (edgeStats.mean+1e-3)) - 1.2);
+      return Math.min(1, weird);
+    }
+    function estimateFaceSymmetry(outCanvas){
+      const ctx = outCanvas.getContext('2d');
+      const w = outCanvas.width, h = outCanvas.height;
+      const id = ctx.getImageData(0,0,w,h);
+      let diff=0, total=0;
+      for (let y=0; y<h; y++){
+        for (let x=0; x<w/2; x++){
+          const idxL = (y*w + x)*4;
+          const idxR = (y*w + (w-1-x))*4;
+          const l = id.data[idxL], r = id.data[idxR];
+          diff += Math.abs(l-r); total += Math.max(l,r,1);
+        }
+      }
+      return diff / (total+1e-3);
+    }
+    function scaleToScore(val, low, high){
+      return Math.max(0, Math.min(1, (val - low) / (high - low)));
+    }
+
+    // ====== インサイト生成 ======
+    function pushInsight(text){
+      const div = document.createElement('div');
+      div.className = 'insight';
+      div.textContent = text;
+      insightsBox.appendChild(div);
+      requestAnimationFrame(()=> div.classList.add('show'));
+    }
+    function generateInsights({percent, exifScore, elaScore, edgeWeird, fftScore, symmetryScore, ela, edges, fft, asym, isVideo, frameStats}){
+      insightsBox.innerHTML = '';
+      if(percent<25){ pushInsight('総合判定は低め。実写/人間制作の可能性が高い傾向。'); }
+      else if(percent<55){ pushInsight('総合判定は中間。複数指標が拮抗。追加検証を推奨。'); }
+      else{ pushInsight('総合判定は高め。AI生成の可能性が優勢。'); }
+
+      if(exifScore>=1){ pushInsight('メタデータに生成ツールの強い痕跡。画像/動画の取得経路も確認。'); }
+      else if(exifScore>0){ pushInsight('メタデータに編集ソフト痕跡。補助的シグナル。'); }
+
+      if(elaScore>0.7){ pushInsight(`ELA均一性が高い（mean ${ela.mean.toFixed(2)} / var ${ela.blockVar.toFixed(2)}）。広域合成の兆候。`); }
+      else if(elaScore>0.4){ pushInsight('ELAが中程度。部分加工/再圧縮の可能性。'); }
+      else{ pushInsight('ELAが低め。自然な局所差分。'); }
+
+      if(edgeWeird>0.7){ pushInsight(`エッジ分布の歪みが強い（disp ${edges.dispersion.toFixed(2)}）。文字/微細構造に注意。`); }
+      else if(edgeWeird>0.4){ pushInsight('エッジ指標は中程度。被写体/圧縮に依存。'); }
+      else{ pushInsight('エッジ指標は安定。自然な輪郭分布。'); }
+
+      if(fftScore>0.7){ pushInsight(`周波数空間の周期性が強い（${fft.periodicity.toFixed(2)}）。格子/アップスケール由来の可能性。`); }
+      else if(fftScore>0.5){ pushInsight(`周期性がやや高い（${fft.periodicity.toFixed(2)}）。撮影系パターンと混同に注意。`); }
+      else if(fftScore>0.35){ pushInsight('周期性は中程度。明確な格子ピークは限定的。'); }
+      else{ pushInsight('周期性は弱い。自然なスペクトラム。'); }
+
+      if(symmetryScore>0.7){ pushInsight(`左右対称性が過度（asym ${asym.toFixed(3)}）。過剰整合/破綻の可能性。`); }
+      else if(symmetryScore>0.4){ pushInsight('対称性は中程度。光学条件の影響も考慮。'); }
+      else{ pushInsight('対称性は自然。左右差が適度。'); }
+
+      if(isVideo && frameStats){
+        pushInsight(`動画フレーム解析: ${frameStats.count}枚。FFT周期性 平均 ${frameStats.mean.toFixed(2)} / 最大 ${frameStats.max.toFixed(2)} / 分散 ${frameStats.var.toFixed(2)}。`);
+        if(frameStats.mean>1.45){ pushInsight('フレーム間で持続的に強い周期性。生成/アップスケール工程の継続性が示唆。'); }
+        else if(frameStats.max>1.55){ pushInsight('一部フレームで顕著な周期ピーク。編集/エフェクトの可能性。'); }
+      }
+    }
+
+    // ====== 画像解析 ======
+    async function analyzeImage(file){
+      resetSteps(); setStep('load','active');
+      detailBody.innerHTML = ''; insightsBox.innerHTML = '';
+      videoEl.style.display='none';
+
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      await new Promise((res)=>{ img.onload = res; img.src = url; });
+      drawImageToCanvas(img, previewCanvas);
+      setStep('load','done'); setStep('exif','active');
+
+      const buf = await file.arrayBuffer();
+      const exifHits = await parseEXIF(buf);
+      let exifScore = 0;
+      if (exifHits.length){
+        const toolHit = exifHits.find(h => /stable diffusion|midjourney|dall-?e|flux|ai_generated/i.test(h.value));
+        exifScore = toolHit ? 1.0 : 0.35;
+        addRow('EXIF', exifHits.map(h => h.label).join(', '), toolHit ? 'bad':'warn', toolHit ? '高' : '中');
+      }else{
+        addRow('EXIF', 'なし', 'ok', '低');
+      }
+      setStep('exif','done'); setStep('ela','active');
+
+      const ela = await computeELA(previewCanvas, elaCanvas);
+      const elaUniformity = Math.max(0, (ela.mean/12) * (1 - Math.min(1, ela.blockVar/20)));
+      const elaScore = Math.min(1, elaUniformity);
+      addRow('ELA', `mean ${ela.mean.toFixed(2)} / var ${ela.blockVar.toFixed(2)}`,
+        elaScore>0.6 ? 'bad' : (elaScore>0.35 ? 'warn' : 'ok'),
+        elaScore>0.6 ? '高' : (elaScore>0.35 ? '中' : '低')
+      );
+      setStep('ela','done'); setStep('edge','active');
+
+      const edges = computeEdges(previewCanvas, edgeCanvas);
+      const edgeWeird = estimateTextWeirdness(edges);
+      addRow('EDGE', `disp ${edges.dispersion.toFixed(2)} / mean ${edges.mean.toFixed(2)}`,
+        edgeWeird>0.6 ? 'bad' : (edgeWeird>0.35 ? 'warn' : 'ok'),
+        edgeWeird>0.6 ? '高' : (edgeWeird>0.35 ? '中' : '低')
+      );
+      setStep('edge','done'); setStep('fft','active');
+
+      const fft = await computeFFT(previewCanvas, fftCanvas);
+      const fftScore = scaleToScore(fft.periodicity, 1.10, 1.70); // FFTを重視
+      addRow('FFT', `period ${fft.periodicity.toFixed(2)}`,
+        fftScore>0.7 ? 'bad' : (fftScore>0.5 ? 'warn' : 'ok'),
+        fftScore>0.7 ? '高' : (fftScore>0.5 ? '中' : '低')
+      );
+      setStep('fft','done'); setStep('fusion','active');
+
+      const asym = estimateFaceSymmetry(edgeCanvas);
+      const symmetryScore = scaleToScore(0.25 - asym, -0.05, 0.25);
+      addRow('顔対称', `asym ${asym.toFixed(3)}`,
+        symmetryScore>0.6 ? 'bad' : (symmetryScore>0.35 ? 'warn' : 'ok'),
+        symmetryScore>0.6 ? '高' : (symmetryScore>0.35 ? '中' : '低')
+      );
+
+      const weights = {
+        exif: exifHits.length ? 0.20 : 0.05,
+        ela: 0.20,
+        fft: 0.40,
+        edge: 0.10,
+        symmetry: 0.10
+      };
+      const total =
+        weights.exif * exifScore +
+        weights.ela  * elaScore +
+        weights.fft  * fftScore +
+        weights.edge * edgeWeird +
+        weights.symmetry * symmetryScore;
+
+      const percent = Math.round(Math.min(100, Math.max(0, total*100)));
+      animateMeter(percent);
+      setStep('fusion','done'); setStep('insight','active');
+
+      generateInsights({
+        percent, exifScore, elaScore, edgeWeird, fftScore, symmetryScore,
+        ela, edges, fft, asym, isVideo:false
+      });
+
+      setStep('insight','done');
+      URL.revokeObjectURL(url);
+    }
+
+    // ====== 動画解析 ======
+    async function analyzeVideo(file){
+      resetSteps(); setStep('load','active');
+      detailBody.innerHTML = ''; insightsBox.innerHTML = '';
+
+      const url = URL.createObjectURL(file);
+      videoEl.src = url; videoEl.style.display = 'block';
+      const pctx = previewCanvas.getContext('2d');
+      pctx.clearRect(0,0,previewCanvas.width,previewCanvas.height);
+
+      await new Promise(res=>{ videoEl.onloadedmetadata = ()=> res(); });
+      setStep('load','done'); setStep('exif','active');
+
+      let exifScore = 0;
+      try{
+        const buf = await file.arrayBuffer();
+        const exifHits = await parseEXIF(buf);
+        if (exifHits.length){
+          const toolHit = exifHits.find(h => /stable diffusion|midjourney|dall-?e|flux|ai_generated/i.test(h.value));
+          exifScore = toolHit ? 1.0 : 0.2;
+          addRow('メタ/コンテナ', exifHits.map(h => h.label).join(', '), toolHit ? 'bad':'warn', toolHit ? '高' : '低～中');
+        }else{
+          addRow('メタ/コンテナ', '未検出', 'ok', '低');
+        }
+      }catch{ addRow('メタ/コンテナ', '未解析', 'ok', '低'); }
+      setStep('exif','done');
+
+      const sampleFrames = 24;
+      const duration = videoEl.duration || 0;
+      const fpsGuess = 24;
+      const step = duration ? Math.max(0.001, duration / sampleFrames) : 1 / fpsGuess;
+
+      const tmpCanvas = document.createElement('canvas');
+      tmpCanvas.width = 1024; tmpCanvas.height = 1024;
+      const tctx = tmpCanvas.getContext('2d');
+
+      let elaMeanAcc=0, elaVarAcc=0, edgeDispAcc=0, edgeMeanAcc=0;
+      let fftPeriodAcc=0, fftPeriodMax=0;
+      let count=0;
+
+      setStep('ela','active'); setStep('edge','active'); setStep('fft','active');
+      for(let i=0; i<sampleFrames; i++){
+        const t = Math.min(duration, i*step);
+        await new Promise(res=>{
+          videoEl.currentTime = t;
+          videoEl.onseeked = ()=> res();
+        });
+        const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
+        tctx.clearRect(0,0,tmpCanvas.width,tmpCanvas.height);
+        const arVid = vw/vh, arCan = tmpCanvas.width/tmpCanvas.height;
+        let w,h,x,y;
+        if(arVid>arCan){ w=tmpCanvas.width; h=w/arVid; x=0; y=(tmpCanvas.height-h)/2; }
+        else{ h=tmpCanvas.height; w=h*arVid; x=(tmpCanvas.width-w)/2; y=0; }
+        tctx.drawImage(videoEl, x,y,w,h);
+        if(i===sampleFrames-1){
+          const ctxPrev = previewCanvas.getContext('2d');
+          ctxPrev.clearRect(0,0,previewCanvas.width,previewCanvas.height);
+          ctxPrev.drawImage(tmpCanvas,0,0);
+        }
+
+        const ela = await computeELA(tmpCanvas, elaCanvas);
+        const edges = computeEdges(tmpCanvas, edgeCanvas);
+        const fft = await computeFFT(tmpCanvas, fftCanvas);
+
+        elaMeanAcc += ela.mean; elaVarAcc += ela.blockVar;
+        edgeDispAcc += edges.dispersion; edgeMeanAcc += edges.mean;
+        fftPeriodAcc += fft.periodicity; fftPeriodMax = Math.max(fftPeriodMax, fft.periodicity);
+        count++;
+
+        batchBar.style.width = Math.round((count/sampleFrames)*100) + '%';
+        batchCount.textContent = `${count}/${sampleFrames}`;
+      }
+      setStep('ela','done'); setStep('edge','done'); setStep('fft','done'); setStep('fusion','active');
+
+      const stats = {
+        elaMean: elaMeanAcc/count,
+        elaVar: elaVarAcc/count,
+        edgeDisp: edgeDispAcc/count,
+        edgeMean: edgeMeanAcc/count,
+        fftMean: fftPeriodAcc/count,
+        fftMax: fftPeriodMax
+      };
+
+      const elaScore = Math.min(1, Math.max(0, (stats.elaMean/12) * (1 - Math.min(1, stats.elaVar/20))));
+      addRow('ELA(平均)', `mean ${stats.elaMean.toFixed(2)} / var ${stats.elaVar.toFixed(2)}`,
+        elaScore>0.6 ? 'bad' : (elaScore>0.35 ? 'warn' : 'ok'),
+        elaScore>0.6 ? '高' : (elaScore>0.35 ? '中' : '低')
+      );
+
+      const edgeWeird = Math.min(1, Math.max(0, (stats.edgeDisp / (stats.edgeMean+1e-3)) - 1.2));
+      addRow('EDGE(平均)', `disp ${stats.edgeDisp.toFixed(2)} / mean ${stats.edgeMean.toFixed(2)}`,
+        edgeWeird>0.6 ? 'bad' : (edgeWeird>0.35 ? 'warn' : 'ok'),
+        edgeWeird>0.6 ? '高' : (edgeWeird>0.35 ? '中' : '低')
+      );
+
+      const fftScoreMean = scaleToScore(stats.fftMean, 1.10, 1.70);
+      const fftScoreMaxBoost = scaleToScore(stats.fftMax, 1.30, 1.90) * 0.2;
+      const fftScore = Math.min(1, fftScoreMean*0.9 + fftScoreMaxBoost);
+      addRow('FFT(動画)', `mean ${stats.fftMean.toFixed(2)} / max ${stats.fftMax.toFixed(2)}`,
+        fftScore>0.7 ? 'bad' : (fftScore>0.5 ? 'warn' : 'ok'),
+        fftScore>0.7 ? '高' : (fftScore>0.5 ? '中' : '低')
+      );
+
+      const asym = estimateFaceSymmetry(edgeCanvas);
+      const symmetryScore = scaleToScore(0.25 - asym, -0.05, 0.25);
+      addRow('顔対称(終端フレーム)', `asym ${asym.toFixed(3)}`,
+        symmetryScore>0.6 ? 'bad' : (symmetryScore>0.35 ? 'warn' : 'ok'),
+        symmetryScore>0.6 ? '高' : (symmetryScore>0.35 ? '中' : '低')
+      );
+
+      const weights = {
+        exif: 0.10,
+        ela: 0.20,
+        fft: 0.50,
+        edge: 0.10,
+        symmetry: 0.10
+      };
+      const total =
+        weights.exif * exifScore +
+        weights.ela  * elaScore +
+        weights.fft  * fftScore +
+        weights.edge * edgeWeird +
+        weights.symmetry * symmetryScore;
+
+      const percent = Math.round(Math.min(100, Math.max(0, total*100)));
+      animateMeter(percent);
+      setStep('fusion','done'); setStep('insight','active');
+
+      generateInsights({
+        percent,
+        exifScore,
+        elaScore,
+        edgeWeird,
+        fftScore,
+        symmetryScore,
+        ela: {mean:stats.elaMean, blockVar:stats.elaVar},
+        edges: {dispersion:stats.edgeDisp, mean:stats.edgeMean},
+        fft: {periodicity:stats.fftMean},
+        asym,
+        isVideo:true,
+        frameStats: {count, mean:stats.fftMean, max:stats.fftMax, var: Math.abs(stats.fftMax - stats.fftMean)}
+      });
+
+      setStep('insight','done');
+      URL.revokeObjectURL(url);
+    }
+
+    // ====== メーターアニメーション（重複宣言なし） ======
+    function animateMeter(percent){
+      const prev = parseInt(scoreBadge.dataset.prev || '0', 10);
+      const badgeColors = {
+        low: 'radial-gradient(160px 100px at 70% 40%, #1a3a24, #0f1631)',
+        mid: 'radial-gradient(160px 100px at 70% 40%, #3a371a, #0f1631)',
+        high:'radial-gradient(160px 100px at 70% 40%, #3a1a24, #0f1631)'
+      };
+      const start = performance.now();
+      function step(ts){
+        const t = Math.min(1, (ts - start)/500);
+        const val = Math.round(prev + (percent - prev)*t);
+        scoreBadge.textContent = val + '%';
+        meterBar.style.width = val + '%';
+        const bg = val<33 ? badgeColors.low : (val<66 ? badgeColors.mid : badgeColors.high);
+        scoreBadge.style.background = bg;
+        if (t<1) requestAnimationFrame(step);
+        else scoreBadge.dataset.prev = percent;
+      }
+      requestAnimationFrame(step);
+    }
+
+    // ====== ディスパッチ ======
+    async function analyze(file){
+      const type = (file.type || '').toLowerCase();
+      if(type.startsWith('video/')) return analyzeVideo(file);
+      return analyzeImage(file);
+    }
+
+    // ====== イベント配線（1回だけ登録） ======
+    drop.addEventListener('dragover', (e)=>{ e.preventDefault(); dropzone.classList.add('drag'); });
+    drop.addEventListener('dragleave', ()=> dropzone.classList.remove('drag'));
+    drop.addEventListener('drop', (e)=>{
+      e.preventDefault(); dropzone.classList.remove('drag');
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) analyze(f);
+    });
+    fileInput.addEventListener('change', (e)=>{
+      const f = e.target.files && e.target.files[0];
+      if (f) analyze(f);
+    });
+    selectBtn.addEventListener('click', ()=> fileInput.click());
+    resetBtn.addEventListener('click', ()=>{
+      resetSteps();
+      scoreBadge.dataset.prev = 0; scoreBadge.textContent = '0%'; meterBar.style.width = '0%';
+      batchBar.style.width = '0%'; batchCount.textContent = '0/0';
+      [previewCanvas, elaCanvas, fftCanvas, edgeCanvas].forEach(c=>{
+        const ctx = c.getContext('2d'); ctx.fillStyle='#0c1022'; ctx.fillRect(0,0,c.width,c.height);
+      });
+      videoEl.pause(); videoEl.removeAttribute('src'); videoEl.load(); videoEl.style.display='none';
+      detailBody.innerHTML = '';
+      insightsBox.innerHTML = '';
+    });
+    sampleBtn.addEventListener('click', ()=>{
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0,0,1024,1024);
+      g.addColorStop(0,'#1a2a4f'); g.addColorStop(1,'#18203f');
+      ctx.fillStyle = g; ctx.fillRect(0,0,1024,1024);
+      const blob = c.toDataURL('image/png');
+      fetch(blob).then(r=>r.blob()).then(b=>{
+        const file = new File([b],'sample.png',{type:'image/png'});
+        analyze(file);
+      });
+    });
+
+    // 初期キャンバス塗り
+    [previewCanvas, elaCanvas, fftCanvas, edgeCanvas].forEach(c=>{
+      const ctx = c.getContext('2d'); ctx.fillStyle='#0c1022'; ctx.fillRect(0,0,c.width,c.height);
+    });
+  </script>
+</body>
+</html>
